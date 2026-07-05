@@ -5,7 +5,7 @@ import type { Config } from './config.js';
 import type { RawSocmedPayload } from './types.js';
 import { analyzeSentiment } from './llm.js';
 import { fetchOEmbedContent } from './oembed.js';
-import { insertSocmedIntel, type SocmedIntelRow } from './db.js';
+import { insertSocmedInteraction, type SocmedInteractionRow } from './db.js';
 
 const logger = pino({ name: 'worker' });
 
@@ -62,7 +62,7 @@ async function recoverProcessingQueue(redis: Redis, processingQueue: string, mai
 }
 
 function baseRow(payload: RawSocmedPayload): Pick<
-  SocmedIntelRow,
+  SocmedInteractionRow,
   'ingestionId' | 'chatId' | 'messageId' | 'platform' | 'url' | 'posterId' | 'posterName' | 'caption' | 'postedAt'
 > {
   return {
@@ -99,27 +99,21 @@ async function processPayload(config: Config, sql: postgres.Sql, payload: RawSoc
     );
   } catch (err) {
     logger.error({ err, ingestionId: payload.ingestionId }, 'sentiment analysis failed after retries');
-    await insertSocmedIntel(sql, {
+    await insertSocmedInteraction(sql, {
       ...baseRow(payload),
-      replyCount: 0,
-      participants: [],
       sentiment: null,
       summary: 'Analysis failed',
       keyThemes: [],
-      rawReplies: [],
       analyzedAt: null,
     });
     return;
   }
 
-  await insertSocmedIntel(sql, {
+  await insertSocmedInteraction(sql, {
     ...baseRow(payload),
-    replyCount: 0,
-    participants: [],
     sentiment: result.sentiment,
     summary: result.summary,
     keyThemes: result.key_themes,
-    rawReplies: [],
     analyzedAt: new Date().toISOString(),
   });
   logger.info({ ingestionId: payload.ingestionId, sentiment: result.sentiment }, 'analyzed and stored');
